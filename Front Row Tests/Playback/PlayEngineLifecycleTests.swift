@@ -218,8 +218,7 @@ struct PlayEngineLifecycleTests {
 
         let movie = try await PlaybackFixtures.makeMovie(named: "movie", in: directory)
 
-        let open = Task { await engine.loadAndPlay(url: movie) }
-        await yieldToTheOpen()
+        let open = await startOpen(of: movie)
         engine.closeFile()
 
         #expect(await open.value == .unreadable)
@@ -244,8 +243,7 @@ struct PlayEngineLifecycleTests {
 
         let movie = try await PlaybackFixtures.makeMovie(named: "movie", in: directory)
 
-        let open = Task { await engine.loadAndPlay(url: movie) }
-        await yieldToTheOpen()
+        let open = await startOpen(of: movie)
         engine.closeFile()
         _ = await open.value
 
@@ -273,8 +271,7 @@ struct PlayEngineLifecycleTests {
         let items = WeakItems()
 
         for _ in 0..<10 {
-            let open = Task { await engine.loadAndPlay(url: movie) }
-            await yieldToTheOpen()
+            let open = await startOpen(of: movie)
             engine.closeFile()
             _ = await open.value
 
@@ -317,14 +314,13 @@ struct PlayEngineLifecycleTests {
         #expect(items.aliveCount == 0, "\(items.aliveCount) player items survived ten cycles")
     }
 
-    /// Lets a just-started open reach its first suspension point, so what follows lands inside it
-    /// rather than before it began.
-    ///
-    /// Once, and once only. The open is already queued when this yields, so it runs first and stops
-    /// at the load; what resumes next is this, ahead of anything that load queues behind it. A
-    /// second hand-over would give the load a turn to finish, leaving the close nothing to catch.
-    private func yieldToTheOpen() async {
-        await Task.yield()
+    /// Starts an open and returns once it is suspended in the load, so what follows lands inside it
+    /// rather than before it began. The open swaps in its asset just before that suspension.
+    private func startOpen(of url: URL) async -> Task<FileOpenResult, Never> {
+        let before = engine.asset
+        let open = Task { await engine.loadAndPlay(url: url) }
+        while engine.asset === before { await Task.yield() }
+        return open
     }
 
     /// Gives the main run loop a turn, so the observers that fire on it have run and the

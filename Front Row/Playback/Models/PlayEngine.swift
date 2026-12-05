@@ -51,7 +51,7 @@ import SwiftUI
     /// How often (in seconds of playback) the current position is saved while playing.
     private static let periodicPositionSaveInterval: TimeInterval = 5
 
-    private var asset: AVAsset?
+    private(set) var asset: AVAsset?
 
     private var lastPeriodicPositionSaveTime: TimeInterval = 0
 

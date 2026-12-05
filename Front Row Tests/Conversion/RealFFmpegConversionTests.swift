@@ -241,18 +241,17 @@ extension ConversionSuites {
             #expect(try await asset.load(.isPlayable))
         }
 
-        /// A file already at the output path is left alone - and the conversion reports success anyway.
+        /// A file already at the output path is left alone.
         ///
-        /// `-n` makes ffmpeg refuse to overwrite, which is the important half: the file that was there
-        /// survives. But ffmpeg exits 0 while refusing, so `remux` sees a clean exit, reports a
-        /// fraction of 1 and returns without having written anything.
+        /// `-n` makes ffmpeg refuse to overwrite. Before 9.1 it exits 0 while refusing, so `remux`
+        /// returns as though it had written the file; from 9.1 it exits non-zero and `remux` throws.
+        /// Either way the file that was there survives, which is what this checks.
         ///
         /// The app does not reach this. `RemuxOutputNaming` will not hand out an output name whose
         /// working file is already there, and the move to the real name afterwards fails rather than
-        /// replacing. Anything else calling `MediaRemuxer` directly has to know that a successful
-        /// return is not by itself proof that a file was written.
+        /// replacing.
         @Test(.timeLimit(.minutes(3)))
-        func anOutputThatAlreadyExistsSurvivesAConversionThatClaimsToHaveWorked() async throws {
+        func anOutputThatAlreadyExistsSurvivesAConversion() async throws {
             let directory = try makeDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
 
@@ -265,7 +264,7 @@ extension ConversionSuites {
             let existing = Data("not a movie".utf8)
             try existing.write(to: output)
 
-            try await MediaRemuxer(tools: tools).remux(
+            try? await MediaRemuxer(tools: tools).remux(
                 input: fixture, output: output, recipe: recipe, duration: 2
             ) { _ in }
 
