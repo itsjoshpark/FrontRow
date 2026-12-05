@@ -51,7 +51,7 @@ import SwiftUI
     /// How often (in seconds of playback) the current position is saved while playing.
     private static let periodicPositionSaveInterval: TimeInterval = 5
 
-    private var asset: AVAsset?
+    private(set) var asset: AVAsset?
 
     private var lastPeriodicPositionSaveTime: TimeInterval = 0
 
@@ -220,15 +220,19 @@ import SwiftUI
         asset = newAsset
 
         var mediaDuration: TimeInterval = .nan
+        let subtitleGroup: AVMediaSelectionGroup?
+        let audioGroup: AVMediaSelectionGroup?
+        let subtitleChoices: [MediaTrackChoice]
+        let audioChoices: [MediaTrackChoice]
         do {
             let isPlayable = try await newAsset.load(.isPlayable)
             guard isPlayable else { return .unplayable }
 
-            self.subtitleGroup = try? await newAsset.loadMediaSelectionGroup(for: .legible)
-            self.audioGroup = try? await newAsset.loadMediaSelectionGroup(for: .audible)
-            self.subtitleChoices = await MediaTrackChoice.choices(
+            subtitleGroup = try? await newAsset.loadMediaSelectionGroup(for: .legible)
+            audioGroup = try? await newAsset.loadMediaSelectionGroup(for: .audible)
+            subtitleChoices = await MediaTrackChoice.choices(
                 in: subtitleGroup, of: newAsset, mediaTypes: Self.legibleTypes)
-            self.audioChoices = await MediaTrackChoice.choices(
+            audioChoices = await MediaTrackChoice.choices(
                 in: audioGroup, of: newAsset, mediaTypes: [.audio])
             if let loadedDuration = try? await newAsset.load(.duration) {
                 mediaDuration = loadedDuration.seconds
@@ -236,6 +240,15 @@ import SwiftUI
         } catch {
             return .unreadable
         }
+
+        // A close or another open while the asset loaded has replaced it; installing this one now
+        // would undo that.
+        guard asset === newAsset else { return .unreadable }
+
+        self.subtitleGroup = subtitleGroup
+        self.audioGroup = audioGroup
+        self.subtitleChoices = subtitleChoices
+        self.audioChoices = audioChoices
 
         // Recorded here rather than waiting for the item to become ready, so callers can ask what
         // actually opened - which is where a file renamed outside the app now lives.

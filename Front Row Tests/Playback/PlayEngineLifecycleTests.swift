@@ -196,9 +196,9 @@ struct PlayEngineLifecycleTests {
     /// A close landing inside an open makes the open fail, and fail as though the file itself were
     /// at fault.
     ///
-    /// `loadAndPlay` suspends three times loading the asset. `closeFile` runs `asset?.cancelLoading()`
-    /// on the way past, which is the asset the open is waiting on, so `load(.isPlayable)` throws
-    /// and the open returns `.unreadable` - the same answer a deleted file gives.
+    /// `loadAndPlay` suspends several times loading the asset. `closeFile` cancels that load and
+    /// drops the asset, so the open either has its load throw or finds its asset replaced when the
+    /// load returns. Both return `.unreadable` - the same answer a deleted file gives.
     ///
     /// It matters because of what the caller does with that answer.
     /// `openRecentDocument` treats anything but `.opened` as the file's fault and raises
@@ -218,8 +218,7 @@ struct PlayEngineLifecycleTests {
 
         let movie = try await PlaybackFixtures.makeMovie(named: "movie", in: directory)
 
-        let open = Task { await engine.loadAndPlay(url: movie) }
-        await yieldToTheOpen()
+        let open = await startOpen(of: movie)
         engine.closeFile()
 
         #expect(await open.value == .unreadable)
@@ -244,8 +243,7 @@ struct PlayEngineLifecycleTests {
 
         let movie = try await PlaybackFixtures.makeMovie(named: "movie", in: directory)
 
-        let open = Task { await engine.loadAndPlay(url: movie) }
-        await yieldToTheOpen()
+        let open = await startOpen(of: movie)
         engine.closeFile()
         _ = await open.value
 
@@ -273,8 +271,7 @@ struct PlayEngineLifecycleTests {
         let items = WeakItems()
 
         for _ in 0..<10 {
-            let open = Task { await engine.loadAndPlay(url: movie) }
-            await yieldToTheOpen()
+            let open = await startOpen(of: movie)
             engine.closeFile()
             _ = await open.value
 
@@ -317,14 +314,13 @@ struct PlayEngineLifecycleTests {
         #expect(items.aliveCount == 0, "\(items.aliveCount) player items survived ten cycles")
     }
 
-    /// Lets a just-started open reach its first suspension point, so what follows lands inside it
-    /// rather than before it began.
-    ///
-    /// Once, and once only. The open is already queued when this yields, so it runs first and stops
-    /// at the load; what resumes next is this, ahead of anything that load queues behind it. A
-    /// second hand-over would give the load a turn to finish, leaving the close nothing to catch.
-    private func yieldToTheOpen() async {
-        await Task.yield()
+    /// Starts an open and returns once it is suspended in the load, so what follows lands inside it
+    /// rather than before it began. The open swaps in its asset just before that suspension.
+    private func startOpen(of url: URL) async -> Task<FileOpenResult, Never> {
+        let before = engine.asset
+        let open = Task { await engine.loadAndPlay(url: url) }
+        while engine.asset === before { await Task.yield() }
+        return open
     }
 
     /// Gives the main run loop a turn, so the observers that fire on it have run and the
