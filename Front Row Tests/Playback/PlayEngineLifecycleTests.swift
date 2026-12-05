@@ -196,9 +196,9 @@ struct PlayEngineLifecycleTests {
     /// A close landing inside an open makes the open fail, and fail as though the file itself were
     /// at fault.
     ///
-    /// `loadAndPlay` suspends three times loading the asset. `closeFile` runs `asset?.cancelLoading()`
-    /// on the way past, which is the asset the open is waiting on, so `load(.isPlayable)` throws
-    /// and the open returns `.unreadable` - the same answer a deleted file gives.
+    /// `loadAndPlay` suspends several times loading the asset. `closeFile` cancels that load and
+    /// drops the asset, so the open either has its load throw or finds its asset replaced when the
+    /// load returns. Both return `.unreadable` - the same answer a deleted file gives.
     ///
     /// It matters because of what the caller does with that answer.
     /// `openRecentDocument` treats anything but `.opened` as the file's fault and raises
